@@ -25,14 +25,19 @@ function toast(msg) {
 }
 
 /* ==== acceso: ver el amigo secreto ==== */
-// Regla: cada cartilla se puede abrir una sola vez por dispositivo (se pide confirmar "¿Eres tú?").
-// Es un control de buena fe en el navegador, no una seguridad real.
-// data.rev marca las cartillas que cambiaron tras publicar: se pueden abrir una vez mas.
-const seenKey = (id) => `sorteo_seen_${data.year}_${id}${data.rev?.[id] ? '_r' + data.rev[id] : ''}`;
-function seenGet(id) { try { return !!localStorage.getItem(seenKey(id)); } catch { return false; } }
-function seenSet(id) { try { localStorage.setItem(seenKey(id), '1'); } catch {} }
-const sessionViewed = new Set(); // permite voltear/desvoltear mientras no recargues la pagina
-function can(id) { return !seenGet(id) || sessionViewed.has(id); }
+// Regla: cada cartilla se puede abrir MAX_VIEWS veces por mes en cada dispositivo (se pide confirmar "¿Eres tú?").
+// El contador vuelve a cero al empezar cada mes. Es un control de buena fe en el navegador, no una seguridad real.
+const MAX_VIEWS = 3;
+const month = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}`; };
+const viewsKey = (id) => `sorteo_views_${data.year}_${id}`;
+function viewsUsed(id) {
+  try { const v = JSON.parse(localStorage.getItem(viewsKey(id))); return v && v.m === month() ? v.n : 0; } catch { return 0; }
+}
+function addView(id) { try { localStorage.setItem(viewsKey(id), JSON.stringify({ m: month(), n: viewsUsed(id) + 1 })); } catch {} }
+const viewsLeft = (id) => Math.max(0, MAX_VIEWS - viewsUsed(id));
+const leftText = (n) => (n === 0 ? 'Esta fue tu última vista del mes.' : n === 1 ? 'Te queda 1 vista este mes.' : `Te quedan ${n} vistas este mes.`);
+const sessionViewed = new Set(); // permite voltear/desvoltear sin gastar otra vista mientras no recargues la pagina
+function can(id) { return viewsLeft(id) > 0 || sessionViewed.has(id); }
 /* ==== fin acceso ==== */
 
 const HUES = [352, 152, 212, 32, 282, 188, 44]; // un color por familia
@@ -40,7 +45,7 @@ const HUES = [352, 152, 212, 32, 282, 188, 44]; // un color por familia
 function cardHtml(person, hue) {
   const friend = byId[data.assign[person.id]];
   const see = can(person.id);
-  const badge = see ? '' : '✅ ya vista';
+  const badge = see ? '' : '🔒 hasta el próximo mes';
   return `
   <div class="flip ${flipped.has(person.id) ? 'flipped' : ''} ${see ? '' : 'locked'}" data-id="${person.id}" style="--h:${hue}">
     <div class="inner">
@@ -52,7 +57,7 @@ function cardHtml(person, hue) {
       </div>
       <div class="face back">
         ${see ? `<div class="lab">Te toca regalar a</div>
-        <div class="friend-big"><div class="avatar">🎁</div><div class="friend">${esc(friend.name)}</div></div>` : '<div class="lab" style="margin-top:44px">🔒 Esta cartilla ya fue vista</div>'}
+        <div class="friend-big"><div class="avatar">🎁</div><div class="friend">${esc(friend.name)}</div></div>` : '<div class="lab" style="margin-top:44px">🔒 Ya usaste tus 3 vistas de este mes</div>'}
         <div class="tap-back">Toca para volver</div>
       </div>
     </div>
@@ -81,10 +86,13 @@ $('board').addEventListener('click', (e) => {
   const card = e.target.closest('.flip');
   if (!card) return;
   const id = card.dataset.id;
-  if (!can(id)) { toast('🔒 Esta cartilla ya fue vista. Si necesitas verla otra vez, pídeselo al organizador.'); return; }
-  if (!flipped.has(id) && !confirm(`¿Eres ${byId[id].name}?\n\nSolo podrás ver tu amigo secreto una vez en este dispositivo.`)) return;
+  if (!can(id)) { toast('🔒 Ya usaste tus 3 vistas de este mes. Podrás verla otra vez el próximo mes.'); return; }
+  if (!sessionViewed.has(id) && !confirm(`¿Eres ${byId[id].name}?\n\nPuedes ver tu amigo secreto 3 veces al mes. ${leftText(viewsLeft(id))}`)) return;
   const on = card.classList.toggle('flipped');
-  if (on) { flipped.add(id); confetti(); seenSet(id); sessionViewed.add(id); } // 1ra y unica vista
+  if (on) {
+    flipped.add(id); confetti();
+    if (!sessionViewed.has(id)) { addView(id); sessionViewed.add(id); toast(leftText(viewsLeft(id))); }
+  }
   else flipped.delete(id);
 });
 
