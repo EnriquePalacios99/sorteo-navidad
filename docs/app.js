@@ -32,12 +32,47 @@ function seenGet(id) { try { return !!localStorage.getItem(seenKey(id)); } catch
 function seenSet(id) { try { localStorage.setItem(seenKey(id), '1'); } catch {} }
 const sessionViewed = new Set(); // permite voltear/desvoltear mientras no recargues la pagina
 function can(id) { return !seenGet(id) || sessionViewed.has(id); }
+
+// Desde 2027 cada pareja va cifrada con el PIN de su dueño: sin el PIN no se puede leer ni en el codigo.
+const revealed = {};
+const friendId = (id) => (data.secret ? revealed[id] : data.assign[id]);
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function decrypt(id, pin) {
+  const { s, i, c } = data.secret[id];
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: unb64(s), iterations: data.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(i) }, key, unb64(c)));
+}
+function askPin(id) {
+  const m = document.createElement('div');
+  m.className = 'pin-modal';
+  m.innerHTML = `<form class="sheet" role="dialog" aria-modal="true" aria-labelledby="pinT">
+    <h3 id="pinT">Hola, ${esc(byId[id].name)}</h3>
+    <p>Escribe tu PIN para ver a tu amigo secreto. Solo podrás verlo una vez en este dispositivo.</p>
+    <input id="pinIn" aria-label="PIN" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12">
+    <div class="err" role="alert"></div>
+    <div class="pin-btns"><button type="button" class="cancel">Cancelar</button><button class="save">Ver</button></div></form>`;
+  document.body.appendChild(m);
+  const input = m.querySelector('input'), err = m.querySelector('.err'), ok = m.querySelector('.save');
+  const close = () => m.remove();
+  input.focus();
+  m.querySelector('.cancel').onclick = close;
+  m.addEventListener('keydown', (e) => e.key === 'Escape' && close());
+  m.querySelector('form').onsubmit = async (e) => {
+    e.preventDefault();
+    ok.disabled = true; err.textContent = ''; ok.textContent = 'Abriendo…';
+    try { revealed[id] = await decrypt(id, input.value.replace(/[^a-z0-9]/gi, '').toUpperCase()); }
+    catch { err.textContent = 'Ese PIN no es de esta cartilla. Revísalo e inténtalo otra vez.'; ok.disabled = false; ok.textContent = 'Ver'; input.select(); return; }
+    if (!m.isConnected) { delete revealed[id]; return; }
+    close(); flipped.add(id); seenSet(id); sessionViewed.add(id); render(); confetti();
+  };
+}
 /* ==== fin acceso ==== */
 
 const HUES = [352, 152, 212, 32, 282, 188, 44]; // un color por familia
 
 function cardHtml(person, hue) {
-  const friend = byId[data.assign[person.id]];
+  const friend = byId[friendId(person.id)];
   const see = can(person.id);
   const badge = see ? '' : '✅ ya vista';
   return `
@@ -50,8 +85,8 @@ function cardHtml(person, hue) {
         <div class="hint">Toca para descubrir 🎁</div>
       </div>
       <div class="face back">
-        ${see ? `<div class="lab">Te toca regalar a</div>
-        <div class="friend-big"><div class="avatar">🎁</div><div class="friend">${esc(friend.name)}</div></div>` : '<div class="lab" style="margin-top:44px">🔒 Esta cartilla ya fue vista</div>'}
+        ${see && friend ? `<div class="lab">Te toca regalar a</div>
+        <div class="friend-big"><div class="avatar">🎁</div><div class="friend">${esc(friend.name)}</div></div>` : (see ? '' : '<div class="lab" style="margin-top:44px">🔒 Esta cartilla ya fue vista</div>')}
         <div class="tap-back">Toca para volver</div>
       </div>
     </div>
@@ -81,7 +116,8 @@ $('board').addEventListener('click', (e) => {
   if (!card) return;
   const id = card.dataset.id;
   if (!can(id)) { toast('🔒 Esta cartilla ya fue vista. Si necesitas verla otra vez, pídeselo al organizador.'); return; }
-  if (!flipped.has(id) && !confirm(`¿Eres ${byId[id].name}?\n\nSolo podrás ver tu amigo secreto una vez en este dispositivo.`)) return;
+  if (data.secret && !revealed[id]) { askPin(id); return; }
+  if (!data.secret && !flipped.has(id) && !confirm(`¿Eres ${byId[id].name}?\n\nSolo podrás ver tu amigo secreto una vez en este dispositivo.`)) return;
   const on = card.classList.toggle('flipped');
   if (on) { flipped.add(id); confetti(); seenSet(id); sessionViewed.add(id); } // 1ra y unica vista
   else flipped.delete(id);
