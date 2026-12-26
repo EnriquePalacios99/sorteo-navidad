@@ -27,7 +27,8 @@ function toast(msg) {
 /* ==== acceso: ver el amigo secreto ==== */
 // Regla: cada cartilla se puede abrir una sola vez por dispositivo (se pide confirmar "¿Eres tú?").
 // Es un control de buena fe en el navegador, no una seguridad real.
-const seenKey = (id) => `sorteo_seen_${data.year}_${id}`;
+// data.rev marca las cartillas que cambiaron tras publicar: se pueden abrir una vez mas.
+const seenKey = (id) => `sorteo_seen_${data.year}_${id}${data.rev?.[id] ? '_r' + data.rev[id] : ''}`;
 function seenGet(id) { try { return !!localStorage.getItem(seenKey(id)); } catch { return false; } }
 function seenSet(id) { try { localStorage.setItem(seenKey(id), '1'); } catch {} }
 const sessionViewed = new Set(); // permite voltear/desvoltear mientras no recargues la pagina
