@@ -22,11 +22,6 @@
            linear-gradient(180deg, var(--bg2), var(--bg)) fixed; }
   .wrap { max-width:1280px; margin:0 auto; }
   .hidden { display:none !important; }
-  .pin-modal { position:fixed; inset:0; z-index:100; display:grid; place-items:center; padding:16px; background:rgba(5,16,11,.72); }
-  .pin-modal h3 { margin:0 0 6px; font-size:1.25rem; }
-  .pin-modal input { margin-top:12px; text-align:center; letter-spacing:.2em; text-transform:uppercase; }
-  .pin-btns { display:flex; gap:10px; margin-top:8px; }
-  .pin-btns button { flex:1; padding:13px; border:0; border-radius:12px; font:inherit; font-weight:700; cursor:pointer; }
 
   /* cabecera */
   header { text-align:center; padding:34px 0 18px; }
@@ -218,7 +213,7 @@
   <header>
     <span class="eyebrow">🎄 Navidad en familia</span>
     <h1>Amigo Secreto <span class="year" id="year"></span></h1>
-    <p class="lead">Busca tu nombre, toca tu cartilla y escribe tu PIN para ver a tu amigo secreto. <b>Solo puedes verlo una vez</b>, así que asegúrate de que sea tu cartilla.</p>
+    <p class="lead">Busca tu nombre y toca tu cartilla: al reverso está tu amigo secreto. <b>Solo puedes verlo una vez</b>, así que asegúrate de que sea tu cartilla.</p>
     <div id="banner" class="banner hidden"></div>
 
     <div class="stats">
